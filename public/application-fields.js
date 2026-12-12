@@ -37,8 +37,8 @@ export function validateApplication({ name, contact, group, format }) {
 
   if (!name) {
     errors.name = forChild ? "Укажите имя родителя." : "Укажите ваше имя.";
-  } else if (name.length > 80 || /[\p{Cc}\p{Cf}]/u.test(name) || !/\p{L}/u.test(name)) {
-    errors.name = "Введите имя буквами. Максимум 80 символов.";
+  } else if (name.length > 80 || !/^\p{L}[\p{L}\p{M}\p{Zs}'’ʼ‐‑-]*$/u.test(name)) {
+    errors.name = "Используйте буквы, пробелы, дефисы и апострофы. Максимум 80 символов.";
   }
 
   if (!contact) {

@@ -16,7 +16,7 @@ async function mockTelegram(t, handler) {
     const chunks = [];
     for await (const chunk of request) chunks.push(chunk);
     const message = JSON.parse(Buffer.concat(chunks).toString());
-    const { status = 200, payload } = handler(message, request);
+    const { status = 200, payload } = await handler(message, request);
     response.writeHead(status, { "Content-Type": "application/json" });
     response.end(JSON.stringify(payload));
   }));
@@ -55,6 +55,7 @@ test("раздаёт страницу и подтверждает доставк
     message: {
       chat_id: "12345",
       text: "Новая заявка на курс IT Room\nИмя родителя: Мария\nКонтакт родителя: @example_user\nГруппа: Детская\nФормат: Онлайн",
+      link_preview_options: { is_disabled: true },
     },
   }]);
 });
@@ -76,7 +77,52 @@ test("проверяет каждое поле и не отправляет не
     body: "{",
   });
   assert.equal(malformed.status, 400);
+  const linkInName = await submit(site, { ...valid, name: "Мария https://example.com" });
+  assert.equal(linkInName.status, 400);
+  assert.ok((await linkInName.json()).errors.name);
   assert.equal(attempts, 0);
+});
+
+test("не отправляет доставленные дубли и ограничивает частоту заявок", async (t) => {
+  let deliveries = 0;
+  const telegramApiUrl = await mockTelegram(t, () => {
+    deliveries++;
+    return { payload: { ok: true } };
+  });
+  const site = await start(t, createServer(createApp({ ...telegramSettings, telegramApiUrl })));
+  const input = { ...valid, name: "Анна-Мария О’Коннор" };
+  assert.equal((await submit(site, input)).status, 201);
+  assert.equal((await submit(site, { ...input, contact: "https://t.me/EXAMPLE_USER/" })).status, 201);
+  assert.equal(deliveries, 1);
+
+  for (const contact of ["@second", "@third", "@fourth", "@fifth"]) {
+    assert.equal((await submit(site, { ...input, contact })).status, 201);
+  }
+  const limited = await submit(site, { ...input, contact: "@sixth" });
+  assert.equal(limited.status, 429);
+  assert.ok(Number(limited.headers.get("retry-after")) > 0);
+  assert.equal(deliveries, 5);
+});
+
+test("удерживает повтор, пока первая заявка отправляется", async (t) => {
+  const received = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  t.after(() => release.resolve());
+  const telegramApiUrl = await mockTelegram(t, async () => {
+    received.resolve();
+    await release.promise;
+    return { payload: { ok: true } };
+  });
+  const site = await start(t, createServer(createApp({ ...telegramSettings, telegramApiUrl })));
+  const first = submit(site, valid);
+  try {
+    await received.promise;
+    assert.equal((await submit(site, valid)).status, 429);
+  } finally {
+    release.resolve();
+    assert.equal((await first).status, 201);
+  }
+  assert.equal((await submit(site, valid)).status, 201);
 });
 
 test("после отказа Telegram принимает повторную отправку", async (t) => {

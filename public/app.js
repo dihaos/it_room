@@ -53,16 +53,17 @@ function renderConfig(config) {
   const phone = clean(config.contacts.phone);
   const dialNumber = phone.replace(/[^\d+]/g, "");
   const contacts = [
-    ["Instagram", publicUrl(config.contacts.instagram)],
-    ["Telegram", publicUrl(config.contacts.telegram)],
-    ["WhatsApp", publicUrl(config.contacts.whatsapp)],
-    [phone, /^\+?\d{7,15}$/.test(dialNumber) ? `tel:${dialNumber}` : ""],
+    ["phone", phone, /^\+?\d{7,15}$/.test(dialNumber) ? `tel:${dialNumber}` : ""],
+    ["messenger", "Telegram", publicUrl(config.contacts.telegram)],
+    ["messenger", "WhatsApp", publicUrl(config.contacts.whatsapp)],
+    ["social", "IT Room в Instagram", publicUrl(config.contacts.instagram)],
   ];
 
   const list = document.getElementById("contact-list");
-  for (const [label, href] of contacts) {
+  for (const [kind, label, href] of contacts) {
     if (!href) continue;
     const item = document.createElement("li");
+    item.className = `contact-${kind}`;
     const link = document.createElement("a");
     link.textContent = label;
     link.href = href;
